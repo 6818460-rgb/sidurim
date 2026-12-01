@@ -108,3 +108,4 @@ export default function MagentaCRM({user}) {
     </div>}
     <p className="crm-muted">המידע נשמר ב־Firebase בחשבון המחובר. לא נשלחים מיילים אוטומטית.</p></>}
   </section>;
+}
