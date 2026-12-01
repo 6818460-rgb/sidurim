@@ -134,7 +134,16 @@ function App() {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
       console.error("Google login error:", error);
-      alert("ההתחברות ל-Google לא הצליחה.");
+      const code = error?.code || "unknown";
+      const hostname = window.location.hostname;
+      const tip = code === "auth/unauthorized-domain"
+        ? "צריך להוסיף את כתובת גרסת הניסיון ל-Authorized domains ב-Firebase Authentication."
+        : code === "auth/popup-blocked"
+        ? "יש לאפשר חלונות קופצים בדפדפן עבור האתר הזה."
+        : code === "auth/popup-closed-by-user"
+        ? "חלון ההתחברות נסגר לפני שהתהליך הושלם."
+        : "העתק את קוד השגיאה כדי שנוכל לאתר את התקלה.";
+      alert(`ההתחברות ל-Google נכשלה.\nקוד שגיאה: ${code}\nדומיין: ${hostname}\n${tip}`);
     }
   }
 
