@@ -47,6 +47,7 @@ import {
 
 import "./style.css";
 import SupplierComparison from "./SupplierComparison";
+import MagentaCRM from "./MagentaCRM";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -133,7 +134,16 @@ function App() {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
       console.error("Google login error:", error);
-      alert("ההתחברות ל-Google לא הצליחה.");
+      const code = error?.code || "unknown";
+      const hostname = window.location.hostname;
+      const tip = code === "auth/unauthorized-domain"
+        ? "צריך להוסיף את כתובת גרסת הניסיון ל-Authorized domains ב-Firebase Authentication."
+        : code === "auth/popup-blocked"
+        ? "יש לאפשר חלונות קופצים בדפדפן עבור האתר הזה."
+        : code === "auth/popup-closed-by-user"
+        ? "חלון ההתחברות נסגר לפני שהתהליך הושלם."
+        : "העתק את קוד השגיאה כדי שנוכל לאתר את התקלה.";
+      alert(`ההתחברות ל-Google נכשלה.\nקוד שגיאה: ${code}\nדומיין: ${hostname}\n${tip}`);
     }
   }
 
@@ -426,6 +436,12 @@ function App() {
           onClick={() => setScreen("money")}
         />
         <Nav
+          icon={<Users />}
+          label="מגנטה CRM"
+          active={screen === "magenta-crm"}
+          onClick={() => setScreen("magenta-crm")}
+        />
+        <Nav
           icon={<Archive />}
           label="ארכיון משימות"
           active={screen === "archive"}
@@ -516,6 +532,8 @@ function App() {
             />
           </>
         )}
+
+        {screen === "magenta-crm" && <MagentaCRM user={user} />}
 
         {screen === "archive" && (
           <ArchiveScreen items={filtered} openCard={setSelected} />
