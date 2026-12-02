@@ -66,33 +66,80 @@ export default function MagentaCRM({user}) {
   }
   async function importBackup(event){
     const file=event.target.files?.[0];event.target.value="";if(!file)return;
-    if(!ready.every(Boolean)||companies.length||contacts.length||activities.length)return setError("יבוא אפשרי רק למאגר ריק לאחר טעינה מלאה");
-    if(file.size>5000000)return setError("הקובץ גדול מדי");
+    if(!ready.every(Boolean))return setError("יש להמתין לטעינת נתוני Firebase לפני ייבוא");
+    if(file.size>5000000)return setError("קובץ גדול מדי לייבוא");
     run(async()=>{
       const data=JSON.parse(await file.text());
-      if(!Array.isArray(data.companies)||!Array.isArray(data.contacts)||!Array.isArray(data.activities))throw Error("זה אינו גיבוי JSON מתאים");
-      if(data.companies.length>2000||data.contacts.length>10000||data.activities.length>15000)throw Error("הגיבוי גדול מדי");
-      const validIds=new Set(data.companies.map(x=>String(x.id)));
+      if(!Array.isArray(data.companies)||!Array.isArray(data.contacts)||!Array.isArray(data.activities))
+        throw Error("זה אינו קובץ גיבוי JSON של מגנטה CRM");
+      if(data.companies.length>2000||data.contacts.length>10000||data.activities.length>15000)
+        throw Error("הגיבוי גדול מדי");
+      const norm=s=>String(s||"").trim().replace(/\s+/g," ").toLocaleLowerCase();
       const allowed={
-        magentaCompanies:["name","type","status","priority","email","phone","notes","followUp","nextFollowUp","consent","consentDetails","source"],
-        magentaContacts:["companyId","name","role","email","phone","notes","source"],
+        magentaCompanies:["name","type","status","priority","email","phone","notes","followUp","nextFollowUp","consent","consentDetails","source","createdAt"],
+        magentaContacts:["companyId","name","role","email","phone","notes","source","verification"],
         magentaActivities:["companyId","type","summary","contactName","date"]
       };
-      const rows=[];
-      const mapped=new Map(data.companies.map(c=>[String(c.id),nextId()]));
-      for(const [col,items] of [["magentaCompanies",data.companies],["magentaContacts",data.contacts],["magentaActivities",data.activities]]){
+      // Map imported company IDs to existing records when their names match.
+      // Never overwrite an existing company's status, notes or consent.
+      const existingByName=new Map(companies.map(c=>[norm(c.name),c.id]));
+      const mapped=new Map(), seenInput=new Set(), rows=[];
+      for(const item of data.companies){
+        if(!item || typeof item!=="object" || !item.id || !norm(item.name))
+          throw Error("חברה חסרה שם או מזהה בקובץ");
+        const oldId=String(item.id);
+        if(seenInput.has(oldId))throw Error("מזהה חברה כפול בגיבוי");
+        seenInput.add(oldId);
+        const key=norm(item.name);
+        const existingId=existingByName.get(key);
+        const id=existingId || nextId();
+        mapped.set(oldId,id);
+        if(existingId)continue;
+        const values={};
+        for(const field of allowed.magentaCompanies)
+          if(item[field]!==undefined)values[field]=text(item[field]);
+        values.name=text(item.name,200);
+        values.followUp=values.followUp||values.nextFollowUp||"";
+        delete values.nextFollowUp;
+        const statuses={"טרם נוצר קשר":"טרם פניתי","בקשת אישור":"ממתין לאישור דיוור","אושר לשליחת חומר":"אושר דיוור","חומר נשלח":"נשלח חומר"};
+        values.status=statuses[values.status]||values.status;
+        if(!STATUS.includes(values.status))values.status=STATUS[0];
+        const consents={"לא ידוע / לא ניתנה הסכמה":"לא ידוע","ניתן אישור":"הסכים","אושר":"הסכים","לא מסכים":"סירב"};
+        values.consent=consents[values.consent]||values.consent;
+        if(!CONSENT.includes(values.consent))values.consent=CONSENT[0];
+        rows.push({col:"magentaCompanies",id,values});
+        existingByName.set(key,id);
+      }
+      const contactKeys=new Set(contacts.map(p=>p.companyId+"|"+norm(p.name)+"|"+norm(p.email)));
+      const activityKeys=new Set(activities.map(a=>a.companyId+"|"+String(a.date||"")+"|"+norm(a.summary)));
+      for(const [col,items] of [["magentaContacts",data.contacts],["magentaActivities",data.activities]]){
         for(const item of items){
-          if(!item||typeof item!=="object")throw Error("רשומה לא תקינה");
-          if(col!=="magentaCompanies"&&!validIds.has(String(item.companyId)))throw Error("נמצא איש קשר או תיעוד ללא חברה");
-          const values={};for(const key of allowed[col])if(item[key]!==undefined)values[key]=text(item[key]);
-          if(col!=="magentaCompanies")values.companyId=mapped.get(String(item.companyId));
-          if(col==="magentaCompanies"){values.name=values.name||"ללא שם";values.followUp=values.followUp||values.nextFollowUp||"";delete values.nextFollowUp;values.status=STATUS.includes(values.status)?values.status:STATUS[0];values.consent=CONSENT.includes(values.consent)?values.consent:CONSENT[0];}
-          rows.push({col,id:col==="magentaCompanies"?mapped.get(String(item.id)):nextId(),values});
+          if(!item||typeof item!=="object"||!mapped.has(String(item.companyId)))
+            throw Error("איש קשר או פעילות ללא חברה מתאימה בגיבוי");
+          const values={};
+          for(const field of allowed[col])
+            if(item[field]!==undefined)values[field]=text(item[field]);
+          values.companyId=mapped.get(String(item.companyId));
+          if(col==="magentaContacts"){
+            const key=values.companyId+"|"+norm(values.name)+"|"+norm(values.email);
+            if(contactKeys.has(key))continue;
+            contactKeys.add(key);
+          }else{
+            const key=values.companyId+"|"+String(values.date||"")+"|"+norm(values.summary);
+            if(activityKeys.has(key))continue;
+            activityKeys.add(key);
+          }
+          rows.push({col,id:nextId(),values});
         }
       }
-      if(!window.confirm("לייבא "+data.companies.length+" חברות, "+data.contacts.length+" אנשי קשר ו-"+data.activities.length+" פעילויות לחשבון הפרטי שלך?"))return;
-      for(let i=0;i<rows.length;i+=300){const batch=writeBatch(db);rows.slice(i,i+300).forEach(r=>batch.set(doc(db,"users",user.uid,r.col,r.id),{...r.values,updatedAt:new Date().toISOString()}));await batch.commit();}
-      setInfo("היבוא הושלם. מומלץ לוודא את הנתונים לפני מחיקת הגיבוי המקומי.");
+      if(!rows.length){setInfo("כל הרשומות בגיבוי כבר קיימות. לא התבצע שינוי.");return;}
+      if(!window.confirm("נמצאו "+rows.length+" רשומות חדשות לייבוא. הנתונים הקיימים יישמרו. מומלץ להוריד גיבוי מהענן לפני אישור. להמשיך?"))return;
+      for(let i=0;i<rows.length;i+=300){
+        const batch=writeBatch(db);
+        rows.slice(i,i+300).forEach(r=>batch.set(doc(db,"users",user.uid,r.col,r.id),{...r.values,updatedAt:new Date().toISOString()}));
+        await batch.commit();
+      }
+      setInfo("יובאו "+rows.length+" רשומות חדשות. החברות הקיימות נשמרו. בדוק את הרשימה ובצע גיבוי.");
     });
   }
   if(!user)return <section className="mcrm" dir="rtl"><h2>מגנטה CRM</h2><p>התחבר לחשבון Google ב־SIDURIM כדי להמשיך.</p></section>;
@@ -101,7 +148,7 @@ export default function MagentaCRM({user}) {
     {error&&<p role="alert" className="crm-error">{error}</p>}{info&&<p className="crm-info">{info}</p>}
     {!ready.every(Boolean)?<p>טוען נתונים מ־Firebase...</p>:<>
     <div className="crm-stats"><span><strong>{companies.length}</strong> חברות</span><span><strong>{contacts.length}</strong> אנשי קשר</span><span><strong>{activities.length}</strong> שיחות</span><span><strong>{followups.filter(c=>c.followUp<=today()).length}</strong> מעקבים להיום</span></div>
-    {!companies.length&&<div className="crm-import"><b>ייבוא רשימת הלקוחות</b><p>בחר קובץ גיבוי JSON מגרסת הניסיון במחשב. נתוני הלקוחות לא מועלים ל־GitHub הציבורי.</p><input type="file" accept=".json,application/json" disabled={busy} onChange={importBackup}/></div>}
+    <div className="crm-import"><b>ייבוא רשימת לקוחות מגיבוי JSON</b><p>ניתן להוסיף חברות ואנשי קשר מהגרסה המקומית בלי למחוק את החברות שכבר שמרת. אם חברה בעלת אותו שם כבר קיימת, לא נדרוס את נתוניה. מומלץ להוריד גיבוי לפני הייבוא. המידע לא מתפרסם ב־GitHub.</p><input type="file" accept=".json,application/json" disabled={busy} onChange={importBackup}/></div>
     <div className="crm-tabs"><button onClick={()=>setTab("companies")} className={tab==="companies"?"active":""}>חברות</button><button onClick={()=>setTab("followups")} className={tab==="followups"?"active":""}>מעקבים</button></div>
     {tab==="followups"?<div>{followups.map(c=><button className="crm-followup" key={c.id} onClick={()=>{setSelectedId(c.id);setTab("companies")}}><b>{c.name}</b><span>{c.followUp}</span><span>{c.status}</span></button>)}</div>:<div className="crm-layout"><aside><input placeholder="חיפוש חברה או איש קשר" value={search} onChange={e=>setSearch(e.target.value)}/><div className="crm-add"><input placeholder="שם חברה חדשה" value={newName} onChange={e=>setNewName(e.target.value)}/><input placeholder="תחום פעילות" value={newType} onChange={e=>setNewType(e.target.value)}/><button disabled={busy} onClick={addCompany}>הוסף חברה</button></div><div className="crm-company-list">{visible.map(c=><button key={c.id} className={selectedId===c.id?"selected":""} onClick={()=>setSelectedId(c.id)}><b>{c.name}</b><small>{c.status}</small></button>)}</div></aside>
       <article>{selected?<><h3>{selected.name}</h3><div className="crm-fields"><label>סטטוס<select value={selected.status||STATUS[0]} onChange={e=>run(()=>save("magentaCompanies",selected.id,{status:e.target.value}))}>{STATUS.map(s=><option key={s}>{s}</option>)}</select></label><label>תאריך לחזרה<input type="date" value={selected.followUp||""} onChange={e=>run(()=>save("magentaCompanies",selected.id,{followUp:e.target.value}))}/></label><label>הסכמה לדיוור<select value={selected.consent||CONSENT[0]} onChange={e=>run(()=>save("magentaCompanies",selected.id,{consent:e.target.value}))}>{CONSENT.map(s=><option key={s}>{s}</option>)}</select></label></div><p className="crm-muted">כתובת מייל פומבית איננה אישור לשליחת פרסומת.</p><h4>אנשי קשר ({people.length})</h4>{people.map(p=><div key={p.id} className="crm-person"><b>{p.name} · {p.role}</b><span>{p.email&&<a href={"mailto:"+encodeURIComponent(p.email)}>{p.email}</a>} {p.phone&&<a href={"tel:"+p.phone}>{p.phone}</a>}</span></div>)}<div className="crm-fields">{[["name","שם"],["role","תפקיד"],["email","דוא״ל"],["phone","טלפון"]].map(([k,label])=><label key={k}>{label}<input value={contact[k]} onChange={e=>setContact(o=>({...o,[k]:e.target.value}))}/></label>)}</div><button disabled={busy} onClick={addContact}>שמור איש קשר</button><h4>תיעוד שיחה חדשה</h4><div className="crm-fields"><label>סוג<select value={call.type} onChange={e=>setCall(o=>({...o,type:e.target.value}))}>{["שיחה","דוא״ל","פגישה","הערה"].map(s=><option key={s}>{s}</option>)}</select></label><label>איש קשר<select value={call.contactName} onChange={e=>setCall(o=>({...o,contactName:e.target.value}))}><option value="">בחר איש קשר</option>{people.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}</select></label><label>תאריך לחזרה<input type="date" value={call.followUp} onChange={e=>setCall(o=>({...o,followUp:e.target.value}))}/></label></div><textarea rows={4} placeholder="מה נאמר בשיחה ומה סוכם?" value={call.summary} onChange={e=>setCall(o=>({...o,summary:e.target.value}))}/><button disabled={busy} onClick={addCall}>שמור שיחה</button><h4>היסטוריית פעילות</h4>{logs.map(a=><div className="crm-log" key={a.id}><small>{a.type} · {displayDate(a.date)} · {a.contactName}</small><p>{a.summary}</p></div>)}</>:<p>בחר חברה מהעמודה מימין</p>}</article>
