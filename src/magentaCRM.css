@@ -2,3 +2,5 @@
 .mcrm a.crm-email-draft{display:inline-flex;align-self:flex-start;align-items:center;background:#fff7fb;border:1px solid #b00062;border-radius:9px;padding:9px 12px;color:#8b0055;font-size:13px;font-weight:700;text-decoration:none;max-width:100%}
 .mcrm a.crm-email-draft:hover{background:#ffe5f1}
 .mcrm a.crm-email-draft:focus-visible{outline:2px solid #b00062;outline-offset:2px}
+
+.mcrm .crm-outreach{padding:13px 15px;margin:10px 0;background:#fffafd;border:1px solid #f2d2e5;border-radius:11px}.mcrm .crm-outreach b{color:#8b0055}.mcrm .crm-outreach p{margin:7px 0 9px;color:#526273;font-size:13px}.mcrm .crm-email-draft-disabled{width:fit-content;max-width:100%;opacity:.7;background:#f1f5f9;border-color:#cbd5e1;color:#64748b;cursor:not-allowed;font-size:13px}.mcrm .crm-outreach a{font-size:13px}
