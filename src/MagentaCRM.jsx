@@ -27,7 +27,7 @@ function composeRealEstateEmail(person, companyName) {
     "רוני | מגנטה",
     "052-3600037",
     "https://magentap.co.il/"
-  ].join("\\n");
+  ].join("\n");
   return `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 function saveBackup(data) {
