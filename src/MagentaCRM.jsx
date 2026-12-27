@@ -165,7 +165,7 @@ export default function MagentaCRM({user}) {
   }
   if(!user)return <section className="mcrm" dir="rtl"><h2>מגנטה CRM</h2><p>התחבר לחשבון Google ב־SIDURIM כדי להמשיך.</p></section>;
   return <section className="mcrm" dir="rtl">
-    <header><div><h2>מגנטה CRM</h2><p>מעקב פניות, שיחות ואנשי קשר</p></div><button disabled={!ready.every(Boolean)} onClick={()=>saveBackup({companies,contacts,activities})}>הורדת גיבוי JSON</button></header>
+    <header><div><h2>מגנטה CRM</h2><p>מעקב פניות, שיחות ואנשי קשר</p></div><button disabled={!ready.every(Boolean)} onClick={()=>saveBackup({companies,contacts,activities})}>הורדת גיבוי JSON</button></header><div className="crm-outreach crm-outreach-top"><b>חדש בגרסת הבדיקה: מייל אישי לנדל״ן</b><p>בדוק את נוסח המייל והקישור לדף הנדל״ן. כפתור זה פותח טיוטה ללא נמען ולא שולח דבר. אחרי הבדיקה אפשר לבחור חברה ואיש קשר כדי להכין פנייה אישית, בכפוף להסכמה מתועדת.</p><a className="crm-email-draft" href={composeRealEstateEmail({name:"",email:""},"")}>פתח טיוטת בדיקה ב־Outlook</a> <a href={REAL_ESTATE_PAGE} target="_blank" rel="noopener noreferrer">צפה בדף הנדל״ן</a></div>
     {error&&<p role="alert" className="crm-error">{error}</p>}{info&&<p className="crm-info">{info}</p>}
     {!ready.every(Boolean)?<p>טוען נתונים מ־Firebase...</p>:<>
     <div className="crm-stats"><span><strong>{companies.length}</strong> חברות</span><span><strong>{contacts.length}</strong> אנשי קשר</span><span><strong>{activities.length}</strong> שיחות</span><span><strong>{followups.filter(c=>c.followUp<=today()).length}</strong> מעקבים להיום</span></div>
