@@ -64,6 +64,23 @@ export default function MagentaCRM({user}) {
       setCall({type:"שיחה",summary:"",contactName:"",followUp:""});setInfo("השיחה נשמרה");
     });
   }
+  async function sendSmtpTest(){
+    if(!user?.uid||busy)return;
+    if(!window.confirm("לשלוח הודעת בדיקה אחת בלבד ל־magent@012.net.il?"))return;
+    setBusy(true);setError("");setInfo("");
+    try{
+      const token=await user.getIdToken();
+      const response=await fetch("/api/magenta-mail-test",{
+        method:"POST",
+        headers:{Authorization:"Bearer "+token}
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||!data.ok)throw Error(data.error||"שגיאה לא צפויה בשרת השליחה");
+      setInfo("שרת LiveDNS קיבל הודעת בדיקה לשליחה ל־magent@012.net.il. בדוק שהיא הגיעה ל־Outlook.");
+    }catch(e){
+      setError("בדיקת SMTP נכשלה: "+(e.message||e));
+    }finally{setBusy(false);}
+  }
   async function importBackup(event){
     const file=event.target.files?.[0];event.target.value="";if(!file)return;
     if(!ready.every(Boolean))return setError("יש להמתין לטעינת נתוני Firebase לפני ייבוא");
@@ -144,7 +161,7 @@ export default function MagentaCRM({user}) {
   }
   if(!user)return <section className="mcrm" dir="rtl"><h2>מגנטה CRM</h2><p>התחבר לחשבון Google ב־SIDURIM כדי להמשיך.</p></section>;
   return <section className="mcrm" dir="rtl">
-    <header><div><h2>מגנטה CRM</h2><p>מעקב פניות, שיחות ואנשי קשר</p></div><button disabled={!ready.every(Boolean)} onClick={()=>saveBackup({companies,contacts,activities})}>הורדת גיבוי JSON</button></header>
+    <header><div><h2>מגנטה CRM</h2><p>מעקב פניות, שיחות ואנשי קשר</p></div><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button disabled={busy||!ready.every(Boolean)} onClick={sendSmtpTest}>שלח מייל בדיקה ל־012</button><button disabled={!ready.every(Boolean)} onClick={()=>saveBackup({companies,contacts,activities})}>הורדת גיבוי JSON</button></div></header>
     {error&&<p role="alert" className="crm-error">{error}</p>}{info&&<p className="crm-info">{info}</p>}
     {!ready.every(Boolean)?<p>טוען נתונים מ־Firebase...</p>:<>
     <div className="crm-stats"><span><strong>{companies.length}</strong> חברות</span><span><strong>{contacts.length}</strong> אנשי קשר</span><span><strong>{activities.length}</strong> שיחות</span><span><strong>{followups.filter(c=>c.followUp<=today()).length}</strong> מעקבים להיום</span></div>

@@ -11,6 +11,7 @@
     "pdfjs-dist": "3.11.174",
     "react": "latest",
     "react-dom": "latest",
-    "vite": "latest"
+    "vite": "latest",
+    "nodemailer": "^10.0.0"
   }
 }
